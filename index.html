@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Formatador de HTML - LogCTe</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --text-main: #333;
+            --text-muted: #666;
+            --border: #e2e8f0;
+            --bg-page: #f8fafc;
+            --bg-panel: #ffffff;
+
+            --btn-blue: #3b82f6;
+            --btn-yellow: #f59e0b;
+            --btn-red: #ef4444;
+            --btn-green: #10b981;
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: var(--bg-page);
+            color: var(--text-main);
+            margin: 0;
+            padding: 0;
+        }
+
+        .navbar {
+            background-color: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            padding: 0 2rem;
+            margin-bottom: 2rem;
+        }
+
+        .tab {
+            padding: 1rem 1.5rem;
+            color: var(--text-muted);
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            border-bottom: 2px solid transparent;
+            user-select: none;
+        }
+
+        .tab:hover {
+            color: var(--primary);
+        }
+
+        .tab.active {
+            color: var(--primary);
+            border-bottom: 2px solid var(--primary);
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 2rem;
+            padding-bottom: 3rem;
+        }
+
+        .header h1 {
+            margin: 0 0 0.5rem 0;
+            font-size: 1.75rem;
+            color: #1e293b;
+        }
+
+        .header p {
+            margin: 0 0 2rem 0;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+
+        .panel-header h3 {
+            margin: 0;
+            font-size: 1rem;
+            color: #1e293b;
+        }
+
+        .char-count {
+            color: #94a3b8;
+            font-size: 0.85rem;
+        }
+
+        .editor-container {
+            background: var(--bg-panel);
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            height: 400px;
+            overflow-y: auto;
+        }
+
+        .editor {
+            width: 100%;
+            height: 100%;
+            box-sizing: border-box;
+            padding: 1rem;
+            border: none;
+            outline: none;
+            font-family: monospace;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            resize: none;
+            color: #334155;
+        }
+
+        .editor[contenteditable="true"] {
+            font-family: 'Roboto', sans-serif;
+        }
+
+        .actions {
+            margin-top: 1rem;
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 0.5rem 1rem;
+            border-radius: 4px;
+            font-weight: 500;
+            font-size: 0.9rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transition: all 0.2s;
+            background: transparent;
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
+        }
+
+        .btn-format {
+            background-color: var(--btn-blue);
+            color: white;
+            border: 1px solid var(--btn-blue);
+        }
+        .btn-format:hover { background-color: #2563eb; }
+
+        .btn-optimize {
+            color: var(--btn-yellow);
+            border: 1px solid var(--btn-yellow);
+        }
+        .btn-optimize:hover { background-color: #fef3c7; }
+
+        .btn-clear {
+            color: var(--btn-red);
+            border: 1px solid var(--btn-red);
+        }
+        .btn-clear:hover { background-color: #fee2e2; }
+
+        .btn-copy {
+            color: var(--btn-green);
+            border: 1px solid var(--btn-green);
+            background-color: #fff;
+        }
+        .btn-copy:hover { background-color: #d1fae5; }
+
+        /* Esconde as abas não ativas por padrão */
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Oculta os alertas nativos do CKEditor (ex: aviso de versão antiga) */
+        .cke_notifications_area {
+            display: none !important;
+        }
+
+        .action-status {
+            min-height: 1.25rem;
+            margin: 0.65rem 0 0;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .action-status.success { color: #047857; }
+        .action-status.error { color: #b91c1c; }
+
+    </style>
+    <!-- Carrega o CKEditor 4 com todos os plugins (standard-all) para podermos usar o colorbutton -->
+    <script src="https://cdn.ckeditor.com/4.22.1/standard-all/ckeditor.js"></script>
+</head>
+<body>
+
+    <div class="navbar">
+        <div class="tab active" onclick="switchTab('tab-formatador', this)">
+            <span>⚙️ Formatador de HTML</span>
+        </div>
+        <div class="tab" onclick="switchTab('tab-editor', this)">
+            <span>✏️ Criar / Editar Orientação</span>
+        </div>
+        <div class="tab">
+            <span>📁 Importação em Lote</span>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>Formatador de HTML - LogCTe</h1>
+            <p>Utilize as abas acima para alternar entre as ferramentas.</p>
+        </div>
+
+        <!-- CONTEÚDO: FORMATADOR DE HTML -->
+        <div id="tab-formatador" class="tab-content active">
+            <div class="grid">
+                <!-- Left Panel -->
+                <div>
+                    <div class="panel-header">
+                        <h3>Texto / HTML de Origem</h3>
+                        <span class="char-count" id="input-chars">(0 caracteres)</span>
+                    </div>
+                    <div class="editor-container">
+                        <div id="input-editor" class="editor" contenteditable="true" placeholder="Cole o texto ou HTML aqui..."></div>
+                    </div>
+                </div>
+
+                <!-- Right Panel -->
+                <div>
+                    <div class="panel-header">
+                        <h3>Código formatado</h3>
+                        <span class="char-count" id="output-chars">(0 caracteres)</span>
+                    </div>
+                    <div class="editor-container">
+                        <textarea id="output-code" class="editor" readonly></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="actions">
+                <button class="btn-format" onclick="formatText()">
+                    ✨ Formatar
+                </button>
+                <button class="btn-optimize">
+                    🔄 Otimizar (Max 7500)
+                </button>
+                <button class="btn-clear" onclick="clearAll()">
+                    🗑️ Limpar
+                </button>
+                <button class="btn-copy" id="btn-copy" onclick="copyHTML()">
+                    📋 Copiar código formatado
+                </button>
+            </div>
+            <p class="action-status" id="format-status" role="status" aria-live="polite"></p>
+        </div>
+
+        <!-- CONTEÚDO: CRIAR / EDITAR ORIENTAÇÃO -->
+        <div id="tab-editor" class="tab-content">
+            <div class="panel-header" style="margin-bottom: 1rem;">
+                <h3>Editor Visual de Orientações</h3>
+            </div>
+            
+            <textarea id="editor-orientacao"></textarea>
+            
+            <div class="actions">
+                <button class="btn-copy" id="btn-copy-editor" onclick="copyEditorHTML()">
+                    📋 Copiar código HTML do Editor
+                </button>
+                <button class="btn-format" id="btn-download-editor" onclick="downloadEditorHTML()">
+                    💾 Salvar arquivo HTML
+                </button>
+            </div>
+            <p class="action-status" id="editor-status" role="status" aria-live="polite"></p>
+        </div>
+
+    </div>
+
+    <script>
+        // Função para alternar as abas
+        function switchTab(tabId, element) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            element.classList.add('active');
+            
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+        }
+
+        // --- LÓGICA DO FORMATADOR --- //
+        const inputEditor = document.getElementById('input-editor');
+        const outputEditor = document.getElementById('output-code');
+        const inputChars = document.getElementById('input-chars');
+        const outputChars = document.getElementById('output-chars');
+
+        inputEditor.addEventListener('input', () => {
+            inputChars.innerText = `(${inputEditor.innerText.length} caracteres)`;
+        });
+
+        function setStatus(elementId, message, type = '') {
+            const status = document.getElementById(elementId);
+            status.textContent = message;
+            status.className = `action-status ${type}`.trim();
+        }
+
+        function showButtonFeedback(buttonId, message) {
+            const button = document.getElementById(buttonId);
+            const originalText = button.dataset.originalText || button.textContent;
+            button.dataset.originalText = originalText;
+            button.textContent = message;
+            window.setTimeout(() => {
+                button.textContent = originalText;
+            }, 2000);
+        }
+
+        function replaceTag(element, tagName) {
+            const replacement = document.createElement(tagName);
+            Array.from(element.attributes).forEach(attribute => {
+                replacement.setAttribute(attribute.name, attribute.value);
+            });
+            while (element.firstChild) {
+                replacement.appendChild(element.firstChild);
+            }
+            element.replaceWith(replacement);
+            return replacement;
+        }
+
+        function unwrapElement(element) {
+            element.replaceWith(...Array.from(element.childNodes));
+        }
+
+        function splitBlocksAtBreaks(root) {
+            Array.from(root.querySelectorAll('br')).forEach(br => {
+                const block = br.closest('p, h1, h2, h3, div');
+                if (!block || block === root) {
+                    return;
+                }
+
+                const trailingBlock = block.cloneNode(false);
+                const range = document.createRange();
+                range.setStartAfter(br);
+                range.setEndAfter(block.lastChild);
+                trailingBlock.appendChild(range.extractContents());
+                br.remove();
+                block.after(trailingBlock);
+            });
+        }
+
+        function wrapInlineRootContent(root) {
+            const blockTags = new Set(['P', 'H1', 'H2', 'H3', 'UL', 'OL']);
+            let currentParagraph = null;
+
+            Array.from(root.childNodes).forEach(node => {
+                if (node.nodeType === Node.ELEMENT_NODE && blockTags.has(node.tagName)) {
+                    currentParagraph = null;
+                    return;
+                }
+
+                if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'BR') {
+                    node.remove();
+                    currentParagraph = null;
+                    return;
+                }
+
+                if (node.nodeType === Node.TEXT_NODE && node.data.trim() === '') {
+                    node.remove();
+                    return;
+                }
+
+                if (!currentParagraph) {
+                    currentParagraph = document.createElement('p');
+                    root.insertBefore(currentParagraph, node);
+                }
+                currentParagraph.appendChild(node);
+            });
+        }
+
+        function preserveSpacesBetweenInlineTags(root) {
+            const inlineTags = new Set(['A', 'B', 'I', 'U', 'SPAN']);
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            const whitespaceNodes = [];
+            while (walker.nextNode()) {
+                if (/^\s+$/.test(walker.currentNode.data)) whitespaceNodes.push(walker.currentNode);
+            }
+
+            whitespaceNodes.forEach(node => {
+                const previous = node.previousSibling;
+                const next = node.nextSibling;
+                if (previous?.nodeType === Node.ELEMENT_NODE &&
+                    next?.nodeType === Node.ELEMENT_NODE &&
+                    inlineTags.has(previous.tagName) && inlineTags.has(next.tagName)) {
+                    if (!previous.textContent.endsWith(' ')) {
+                        previous.appendChild(document.createTextNode(' '));
+                    }
+                    node.remove();
+                }
+            });
+        }
+
+        function cleanElementAttributes(element, preserveStyles) {
+            const originalStyle = element.getAttribute('style') || '';
+            const styleProbe = document.createElement('span');
+            styleProbe.setAttribute('style', originalStyle);
+
+            const isBold = /^(bold|bolder|[7-9]00)$/i.test(styleProbe.style.fontWeight);
+            const isItalic = styleProbe.style.fontStyle === 'italic';
+            const isUnderlined = styleProbe.style.textDecorationLine.includes('underline') ||
+                styleProbe.style.textDecoration.includes('underline');
+
+            const keptStyles = [];
+            if (preserveStyles) {
+                const color = styleProbe.style.color;
+                const backgroundColor = styleProbe.style.backgroundColor;
+                const textAlign = styleProbe.style.textAlign;
+                if (color) keptStyles.push(`color:${color}`);
+                if (backgroundColor) keptStyles.push(`background-color:${backgroundColor}`);
+                if (textAlign && ['P', 'H1', 'H2', 'H3', 'LI'].includes(element.tagName)) {
+                    keptStyles.push(`text-align:${textAlign}`);
+                }
+            }
+
+            const href = element.tagName === 'A' ? element.getAttribute('href') : null;
+            const target = element.tagName === 'A' ? element.getAttribute('target') : null;
+            Array.from(element.attributes).forEach(attribute => element.removeAttribute(attribute.name));
+
+            if (keptStyles.length) {
+                element.setAttribute('style', `${keptStyles.join(';')};`);
+            }
+            if (element.tagName === 'A' && href && !/^\s*javascript:/i.test(href)) {
+                element.setAttribute('href', href);
+                if (target === '_blank') element.setAttribute('target', '_blank');
+            }
+
+            let content = element;
+            if (isUnderlined && element.tagName !== 'U') {
+                const wrapper = document.createElement('u');
+                while (content.firstChild) wrapper.appendChild(content.firstChild);
+                content.appendChild(wrapper);
+            }
+            if (isItalic && element.tagName !== 'I') {
+                const wrapper = document.createElement('i');
+                while (content.firstChild) wrapper.appendChild(content.firstChild);
+                content.appendChild(wrapper);
+            }
+            if (isBold && element.tagName !== 'B') {
+                const wrapper = document.createElement('b');
+                while (content.firstChild) wrapper.appendChild(content.firstChild);
+                content.appendChild(wrapper);
+            }
+        }
+
+        function normalizeLogCTeHTML(rawHTML, options = {}) {
+            const preserveStyles = options.preserveStyles !== false;
+            const preserveLinks = options.preserveLinks !== false;
+            const parser = document.createElement('template');
+            parser.innerHTML = String(rawHTML || '');
+            const root = document.createElement('div');
+            root.appendChild(parser.content.cloneNode(true));
+
+            root.querySelectorAll('script, style, iframe, object, embed, meta, link').forEach(el => el.remove());
+
+            // Evita criar wrappers duplicados ao reeditar um HTML já exportado.
+            while (root.children.length === 1 && root.firstElementChild.tagName === 'DIV' &&
+                root.firstElementChild.style.fontSize === '17px') {
+                const wrapper = root.firstElementChild;
+                root.append(...Array.from(wrapper.childNodes));
+                wrapper.remove();
+            }
+
+            splitBlocksAtBreaks(root);
+
+            Array.from(root.querySelectorAll('strong')).forEach(el => replaceTag(el, 'b'));
+            Array.from(root.querySelectorAll('em')).forEach(el => replaceTag(el, 'i'));
+            Array.from(root.querySelectorAll('font')).forEach(el => {
+                const color = el.getAttribute('color');
+                const span = replaceTag(el, 'span');
+                if (color) span.style.color = color;
+            });
+
+            const allowedTags = new Set(['P', 'H1', 'H2', 'H3', 'UL', 'OL', 'LI', 'B', 'I', 'U', 'SPAN', 'A', 'BR']);
+            Array.from(root.querySelectorAll('*')).forEach(element => {
+                if (element.tagName === 'DIV') {
+                    const containsBlock = Array.from(element.children).some(child =>
+                        ['P', 'H1', 'H2', 'H3', 'UL', 'OL'].includes(child.tagName)
+                    );
+                    if (containsBlock) {
+                        unwrapElement(element);
+                    } else {
+                        element = replaceTag(element, 'p');
+                    }
+                }
+
+                if (!allowedTags.has(element.tagName)) {
+                    unwrapElement(element);
+                    return;
+                }
+
+                if (element.tagName === 'A' && !preserveLinks) {
+                    unwrapElement(element);
+                    return;
+                }
+
+                cleanElementAttributes(element, preserveStyles);
+            });
+
+            root.querySelectorAll('b b, i i, u u').forEach(element => unwrapElement(element));
+            root.querySelectorAll('span:not([style]), a:not([href])').forEach(element => unwrapElement(element));
+
+            wrapInlineRootContent(root);
+
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            const textNodes = [];
+            while (walker.nextNode()) textNodes.push(walker.currentNode);
+            textNodes.forEach(node => {
+                node.data = node.data.replace(/\u00a0/g, ' ').replace(/[\r\n\t]+/g, ' ');
+            });
+
+            root.querySelectorAll('p, h1, h2, h3, li, b, i, u, span, a').forEach(element => {
+                if (!element.textContent.trim() && !element.querySelector('img')) element.remove();
+            });
+
+            // Mantém a separação visual das palavras sem deixar espaços físicos entre tags.
+            preserveSpacesBetweenInlineTags(root);
+
+            let html = root.innerHTML;
+            html = html.replace(/<!--[^]*?-->/g, '');
+            html = html.replace(/>\s+</g, '><').trim();
+            return `<div style="font-size:17px;">${html}</div>`;
+        }
+
+        async function writeToClipboard(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+                return;
+            }
+
+            const tempInput = document.createElement('textarea');
+            tempInput.value = text;
+            tempInput.setAttribute('readonly', '');
+            tempInput.style.position = 'fixed';
+            tempInput.style.opacity = '0';
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            const copied = document.execCommand('copy');
+            tempInput.remove();
+            if (!copied) throw new Error('O navegador bloqueou o acesso à área de transferência.');
+        }
+
+        function clearAll() {
+            inputEditor.innerHTML = '';
+            outputEditor.value = '';
+            inputChars.innerText = '(0 caracteres)';
+            outputChars.innerText = '(0 caracteres)';
+            setStatus('format-status', '');
+        }
+
+        function formatText() {
+            let temp = document.createElement('div');
+            const content = inputEditor.innerHTML;
+
+            if (content.includes('&lt;') && content.includes('&gt;')) {
+                temp.innerHTML = inputEditor.innerText;
+            } else {
+                temp.innerHTML = content;
+            }
+
+            const finalHTML = normalizeLogCTeHTML(temp.innerHTML, {
+                preserveStyles: false,
+                preserveLinks: false
+            });
+
+            outputEditor.value = finalHTML;
+            outputChars.innerText = `(${finalHTML.length} caracteres)`;
+            setStatus('format-status', 'HTML formatado conforme o padrão do LogCTe.', 'success');
+        }
+
+        async function copyHTML() {
+            if (!outputEditor.value && inputEditor.textContent.trim()) formatText();
+            if (!outputEditor.value || outputEditor.value === '<div style="font-size:17px;"></div>') {
+                setStatus('format-status', 'Cole algum conteúdo e clique em Formatar antes de copiar.', 'error');
+                return;
+            }
+
+            try {
+                await writeToClipboard(outputEditor.value);
+                showButtonFeedback('btn-copy', '✅ Copiado!');
+                setStatus('format-status', 'Código copiado para a área de transferência.', 'success');
+            } catch (error) {
+                setStatus('format-status', error.message, 'error');
+            }
+        }
+
+        // --- LÓGICA DO EDITOR CKEDITOR 4 --- //
+        
+        let orientationEditor = null;
+
+        if (window.CKEDITOR) {
+            // Desabilita globalmente o alerta de versão
+            CKEDITOR.config.versionCheck = false;
+
+            // Inicializa o CKEditor na aba correspondente
+            orientationEditor = CKEDITOR.replace('editor-orientacao', {
+            // Habilita os plugins necessários (justify para alinhamento de texto)
+            extraPlugins: 'colorbutton,panelbutton,floatpanel,justify',
+            // Define os botões da barra de ferramentas conforme o pedido
+            toolbar: [
+                { name: 'styles', items: ['Format'] },
+                { name: 'basicstyles', items: ['Bold', 'Italic', 'Underline', 'RemoveFormat'] },
+                { name: 'paragraph', items: ['NumberedList', 'BulletedList', '-', 'JustifyLeft', 'JustifyCenter', 'JustifyRight', 'JustifyBlock'] },
+                { name: 'links', items: ['Link', 'Unlink'] },
+                { name: 'colors', items: ['TextColor', 'BGColor'] },
+                { name: 'document', items: ['Source'] }
+            ],
+            // Desativa a conversão de caracteres com acento em entidades HTML (&aacute;, &ccedil;, etc)
+            entities: false,
+            basicEntities: false,
+            entities_latin: false,
+            entities_greek: false,
+            
+            // Permite colar TODO o HTML original (desativa o filtro ACF que removia estilos e cores ao colar)
+            allowedContent: true,
+            // Desativa completamente o filtro de colagem que limpa formatação externa
+            pasteFilter: null,
+            
+            // Configura os blocos disponíveis no dropdown "Format"
+            format_tags: 'p;h1;h2;h3',
+            // O padrão do CKEditor é ENTER_P. Ao usar ENTER_P, os blocos como <p style="text-align:center"> 
+            // não são destruídos na hora de colar.
+            
+            // Força a utilização de <b>, <i> e <u> nativos ao invés de span styles ou strong/em
+            coreStyles_bold: { element: 'b', overrides: 'strong' },
+            coreStyles_italic: { element: 'i', overrides: 'em' },
+            coreStyles_underline: { element: 'u' },
+            // Configurações de UI
+            removeButtons: '',
+            removePlugins: 'elementspath,magicline',
+            resize_enabled: false,
+            height: 400
+            });
+        } else {
+            document.getElementById('btn-copy-editor').disabled = true;
+            document.getElementById('btn-download-editor').disabled = true;
+            setStatus('editor-status', 'Não foi possível carregar o editor. Verifique a conexão com a internet e recarregue a página.', 'error');
+        }
+
+        function getEditorExportHTML() {
+            const editor = orientationEditor || CKEDITOR.instances['editor-orientacao'];
+            if (!editor) throw new Error('O editor ainda não terminou de carregar.');
+            const htmlData = editor.getData();
+            const finalHTML = normalizeLogCTeHTML(htmlData, {
+                preserveStyles: true,
+                preserveLinks: true
+            });
+            if (finalHTML === '<div style="font-size:17px;"></div>') {
+                throw new Error('Digite ou cole uma orientação antes de continuar.');
+            }
+            return finalHTML;
+        }
+
+        // Função para copiar o código gerado no CKEditor
+        async function copyEditorHTML() {
+            try {
+                const finalHTML = getEditorExportHTML();
+                await writeToClipboard(finalHTML);
+                showButtonFeedback('btn-copy-editor', '✅ Código HTML copiado!');
+                setStatus('editor-status', 'Código limpo e copiado para a área de transferência.', 'success');
+            } catch (error) {
+                setStatus('editor-status', error.message, 'error');
+            }
+        }
+
+        // Função para baixar o código gerado como um arquivo HTML
+        function downloadEditorHTML() {
+            let finalHTML;
+            try {
+                finalHTML = getEditorExportHTML();
+            } catch (error) {
+                setStatus('editor-status', error.message, 'error');
+                return;
+            }
+
+            // Gera a data atual no formato DD-MM-YYYY
+            const dataAtual = new Date();
+            const dia = String(dataAtual.getDate()).padStart(2, '0');
+            const mes = String(dataAtual.getMonth() + 1).padStart(2, '0');
+            const ano = dataAtual.getFullYear();
+            const nomeArquivo = `Dica_${dia}-${mes}-${ano}.html`;
+
+            // Cria o Blob e aciona o download
+            const blob = new Blob([finalHTML], { type: 'text/html;charset=utf-8' });
+            const link = document.createElement('a');
+            const objectUrl = URL.createObjectURL(blob);
+            link.href = objectUrl;
+            link.download = nomeArquivo;
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+            setStatus('editor-status', `Download de ${nomeArquivo} iniciado com o HTML limpo.`, 'success');
+        }
+    </script>
+</body>
+</html>
