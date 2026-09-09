@@ -100,6 +100,11 @@
             font-size: 0.85rem;
         }
 
+        .char-count.limit-exceeded {
+            color: #b91c1c;
+            font-weight: 700;
+        }
+
         .editor-container {
             background: var(--bg-panel);
             border: 1px solid #cbd5e1;
@@ -242,7 +247,7 @@
                 <div>
                     <div class="panel-header">
                         <h3>Código formatado</h3>
-                        <span class="char-count" id="output-chars">(0 caracteres)</span>
+                        <span class="char-count" id="output-chars">(0 / 7500 caracteres)</span>
                     </div>
                     <div class="editor-container">
                         <textarea id="output-code" class="editor" readonly></textarea>
@@ -254,7 +259,7 @@
                 <button class="btn-format" onclick="formatText()">
                     ✨ Formatar
                 </button>
-                <button class="btn-optimize">
+                <button class="btn-optimize" id="btn-optimize" onclick="optimizeHTML()">
                     🔄 Otimizar (Max 7500)
                 </button>
                 <button class="btn-clear" onclick="clearAll()">
@@ -271,6 +276,7 @@
         <div id="tab-editor" class="tab-content">
             <div class="panel-header" style="margin-bottom: 1rem;">
                 <h3>Editor Visual de Orientações</h3>
+                <span class="char-count" id="editor-output-chars">(0 / 7500 caracteres)</span>
             </div>
             
             <textarea id="editor-orientacao"></textarea>
@@ -303,6 +309,8 @@
         const outputEditor = document.getElementById('output-code');
         const inputChars = document.getElementById('input-chars');
         const outputChars = document.getElementById('output-chars');
+        const editorOutputChars = document.getElementById('editor-output-chars');
+        const MAX_HTML_LENGTH = 7500;
 
         inputEditor.addEventListener('input', () => {
             inputChars.innerText = `(${inputEditor.innerText.length} caracteres)`;
@@ -312,6 +320,24 @@
             const status = document.getElementById(elementId);
             status.textContent = message;
             status.className = `action-status ${type}`.trim();
+        }
+
+        function updateLengthCounter(element, length) {
+            element.textContent = `(${length} / ${MAX_HTML_LENGTH} caracteres)`;
+            element.classList.toggle('limit-exceeded', length > MAX_HTML_LENGTH);
+        }
+
+        function getLengthMessage(length) {
+            if (length > MAX_HTML_LENGTH) {
+                return `O HTML excede o limite em ${length - MAX_HTML_LENGTH} caracteres. Reduza o texto antes de copiar ou salvar.`;
+            }
+            return `HTML otimizado: ${length} caracteres, restam ${MAX_HTML_LENGTH - length}.`;
+        }
+
+        function ensureWithinLimit(html) {
+            if (html.length > MAX_HTML_LENGTH) {
+                throw new Error(getLengthMessage(html.length));
+            }
         }
 
         function showButtonFeedback(buttonId, message) {
@@ -408,6 +434,133 @@
             });
         }
 
+        function compactColor(color) {
+            if (!color) return '';
+            const probe = document.createElement('span');
+            probe.style.color = color;
+            const normalized = probe.style.color.toLowerCase().replace(/\s+/g, '');
+            const namedColors = {
+                black: '#000', white: '#fff', blue: '#00f', lime: '#0f0', yellow: '#ff0',
+                gray: '#808080', grey: '#808080', silver: '#c0c0c0', maroon: '#800000',
+                navy: '#000080', teal: '#008080', aqua: '#0ff', fuchsia: '#f0f'
+            };
+            if (namedColors[normalized]) return namedColors[normalized];
+            const rgb = normalized.match(/^rgba?\((\d+),(\d+),(\d+)(?:,([\d.]+))?\)$/);
+            if (!rgb || (rgb[4] && rgb[4] !== '1')) return normalized;
+
+            const hex = rgb.slice(1, 4)
+                .map(value => Number(value).toString(16).padStart(2, '0'))
+                .join('');
+            const shortHex = hex[0] === hex[1] && hex[2] === hex[3] && hex[4] === hex[5]
+                ? `#${hex[0]}${hex[2]}${hex[4]}`
+                : `#${hex}`;
+            const shorterNames = {
+                '#f00': 'red',
+                '#808000': 'olive',
+                '#800080': 'purple',
+                '#ffa500': 'orange'
+            };
+            return shorterNames[shortHex] && shorterNames[shortHex].length < shortHex.length
+                ? shorterNames[shortHex]
+                : shortHex;
+        }
+
+        function readCompactStyles(element) {
+            const styles = {};
+            String(element.getAttribute('style') || '').split(';').forEach(declaration => {
+                const separator = declaration.indexOf(':');
+                if (separator === -1) return;
+                const property = declaration.slice(0, separator).trim().toLowerCase();
+                const value = declaration.slice(separator + 1).trim();
+                if (property && value) styles[property] = value;
+            });
+            return styles;
+        }
+
+        function writeCompactStyles(element, styles) {
+            const orderedProperties = ['color', 'background-color', 'text-align'];
+            const styleText = orderedProperties
+                .filter(property => styles[property])
+                .map(property => `${property}:${styles[property]}`)
+                .join(';');
+            if (styleText) element.setAttribute('style', styleText);
+            else element.removeAttribute('style');
+        }
+
+        function removeRedundantStyles(root) {
+            function visit(element, inherited) {
+                const styles = readCompactStyles(element);
+                const color = styles.color || inherited.color;
+                const background = styles['background-color'] || inherited.background;
+                const textAlign = styles['text-align'] || inherited.textAlign;
+
+                if (styles.color === inherited.color) delete styles.color;
+                if (styles['background-color'] === inherited.background) delete styles['background-color'];
+                if (styles['text-align'] === inherited.textAlign) delete styles['text-align'];
+                writeCompactStyles(element, styles);
+
+                Array.from(element.children).forEach(child => visit(child, {
+                    color,
+                    background,
+                    textAlign
+                }));
+            }
+
+            Array.from(root.children).forEach(child => visit(child, {
+                color: '#000',
+                background: '',
+                textAlign: 'left'
+            }));
+        }
+
+        function mergeStyleMaps(base, override) {
+            return { ...base, ...override };
+        }
+
+        function collapseSingleChildSpans(root) {
+            let changed = true;
+            while (changed) {
+                changed = false;
+
+                Array.from(root.querySelectorAll('span')).forEach(span => {
+                    if (span.childNodes.length !== 1 || span.firstChild.nodeType !== Node.ELEMENT_NODE) return;
+                    const child = span.firstElementChild;
+                    if (!['A', 'B', 'I', 'U', 'SPAN'].includes(child.tagName)) return;
+                    writeCompactStyles(child, mergeStyleMaps(readCompactStyles(span), readCompactStyles(child)));
+                    span.replaceWith(child);
+                    changed = true;
+                });
+
+                Array.from(root.querySelectorAll('a, b, i, u')).forEach(parent => {
+                    if (parent.childNodes.length !== 1 || parent.firstElementChild?.tagName !== 'SPAN') return;
+                    const span = parent.firstElementChild;
+                    writeCompactStyles(parent, mergeStyleMaps(readCompactStyles(parent), readCompactStyles(span)));
+                    parent.append(...Array.from(span.childNodes));
+                    span.remove();
+                    changed = true;
+                });
+            }
+        }
+
+        function mergeAdjacentInlineElements(root) {
+            const inlineTags = new Set(['A', 'B', 'I', 'U', 'SPAN']);
+            root.querySelectorAll('*').forEach(parent => {
+                let current = parent.firstChild;
+                while (current) {
+                    const next = current.nextSibling;
+                    if (next && current.nodeType === Node.ELEMENT_NODE && next.nodeType === Node.ELEMENT_NODE &&
+                        inlineTags.has(current.tagName) && current.tagName === next.tagName &&
+                        current.getAttributeNames().every(name => current.getAttribute(name) === next.getAttribute(name)) &&
+                        current.getAttributeNames().length === next.getAttributeNames().length) {
+                        current.append(...Array.from(next.childNodes));
+                        next.remove();
+                        continue;
+                    }
+                    current = next;
+                }
+            });
+        }
+
         function cleanElementAttributes(element, preserveStyles) {
             const originalStyle = element.getAttribute('style') || '';
             const styleProbe = document.createElement('span');
@@ -420,8 +573,8 @@
 
             const keptStyles = [];
             if (preserveStyles) {
-                const color = styleProbe.style.color;
-                const backgroundColor = styleProbe.style.backgroundColor;
+                const color = compactColor(styleProbe.style.color);
+                const backgroundColor = compactColor(styleProbe.style.backgroundColor);
                 const textAlign = styleProbe.style.textAlign;
                 if (color) keptStyles.push(`color:${color}`);
                 if (backgroundColor) keptStyles.push(`background-color:${backgroundColor}`);
@@ -435,7 +588,7 @@
             Array.from(element.attributes).forEach(attribute => element.removeAttribute(attribute.name));
 
             if (keptStyles.length) {
-                element.setAttribute('style', `${keptStyles.join(';')};`);
+                element.setAttribute('style', keptStyles.join(';'));
             }
             if (element.tagName === 'A' && href && !/^\s*javascript:/i.test(href)) {
                 element.setAttribute('href', href);
@@ -514,6 +667,9 @@
                 cleanElementAttributes(element, preserveStyles);
             });
 
+            removeRedundantStyles(root);
+            collapseSingleChildSpans(root);
+            removeRedundantStyles(root);
             root.querySelectorAll('b b, i i, u u').forEach(element => unwrapElement(element));
             root.querySelectorAll('span:not([style]), a:not([href])').forEach(element => unwrapElement(element));
 
@@ -523,7 +679,10 @@
             const textNodes = [];
             while (walker.nextNode()) textNodes.push(walker.currentNode);
             textNodes.forEach(node => {
-                node.data = node.data.replace(/\u00a0/g, ' ').replace(/[\r\n\t]+/g, ' ');
+                node.data = node.data
+                    .replace(/\u00a0/g, ' ')
+                    .replace(/[\r\n\t]+/g, ' ')
+                    .replace(/<{2,}/g, match => '‹'.repeat(match.length));
             });
 
             root.querySelectorAll('p, h1, h2, h3, li, b, i, u, span, a').forEach(element => {
@@ -532,10 +691,13 @@
 
             // Mantém a separação visual das palavras sem deixar espaços físicos entre tags.
             preserveSpacesBetweenInlineTags(root);
+            mergeAdjacentInlineElements(root);
 
             let html = root.innerHTML;
             html = html.replace(/<!--[^]*?-->/g, '');
             html = html.replace(/>\s+</g, '><').trim();
+            // "&gt;" pode ser escrito como ">" com segurança.
+            html = html.replace(/&gt;/g, '>');
             return `<div style="font-size:17px;">${html}</div>`;
         }
 
@@ -561,7 +723,7 @@
             inputEditor.innerHTML = '';
             outputEditor.value = '';
             inputChars.innerText = '(0 caracteres)';
-            outputChars.innerText = '(0 caracteres)';
+            updateLengthCounter(outputChars, 0);
             setStatus('format-status', '');
         }
 
@@ -581,8 +743,28 @@
             });
 
             outputEditor.value = finalHTML;
-            outputChars.innerText = `(${finalHTML.length} caracteres)`;
-            setStatus('format-status', 'HTML formatado conforme o padrão do LogCTe.', 'success');
+            updateLengthCounter(outputChars, finalHTML.length);
+            const statusType = finalHTML.length > MAX_HTML_LENGTH ? 'error' : 'success';
+            setStatus('format-status', getLengthMessage(finalHTML.length), statusType);
+        }
+
+        function optimizeHTML() {
+            const previousLength = outputEditor.value.length;
+            if (!outputEditor.value) formatText();
+            if (!outputEditor.value) return;
+
+            const optimizedHTML = normalizeLogCTeHTML(outputEditor.value, {
+                preserveStyles: true,
+                preserveLinks: true
+            });
+            outputEditor.value = optimizedHTML;
+            updateLengthCounter(outputChars, optimizedHTML.length);
+
+            const saved = Math.max(0, previousLength - optimizedHTML.length);
+            const prefix = saved ? `Foram removidos ${saved} caracteres. ` : 'O código já está no mínimo seguro. ';
+            const statusType = optimizedHTML.length > MAX_HTML_LENGTH ? 'error' : 'success';
+            setStatus('format-status', `${prefix}${getLengthMessage(optimizedHTML.length)}`, statusType);
+            showButtonFeedback('btn-optimize', '✅ Otimizado!');
         }
 
         async function copyHTML() {
@@ -593,6 +775,7 @@
             }
 
             try {
+                ensureWithinLimit(outputEditor.value);
                 await writeToClipboard(outputEditor.value);
                 showButtonFeedback('btn-copy', '✅ Copiado!');
                 setStatus('format-status', 'Código copiado para a área de transferência.', 'success');
@@ -648,10 +831,34 @@
             resize_enabled: false,
             height: 400
             });
+            orientationEditor.on('instanceReady', updateEditorLength);
+            orientationEditor.on('change', scheduleEditorLengthUpdate);
         } else {
             document.getElementById('btn-copy-editor').disabled = true;
             document.getElementById('btn-download-editor').disabled = true;
             setStatus('editor-status', 'Não foi possível carregar o editor. Verifique a conexão com a internet e recarregue a página.', 'error');
+        }
+
+        let editorLengthTimer = null;
+
+        function scheduleEditorLengthUpdate() {
+            window.clearTimeout(editorLengthTimer);
+            editorLengthTimer = window.setTimeout(updateEditorLength, 150);
+        }
+
+        function updateEditorLength() {
+            const editor = orientationEditor || window.CKEDITOR?.instances['editor-orientacao'];
+            if (!editor) return;
+            const htmlData = editor.getData();
+            if (!htmlData.trim()) {
+                updateLengthCounter(editorOutputChars, 0);
+                return;
+            }
+            const finalHTML = normalizeLogCTeHTML(htmlData, {
+                preserveStyles: true,
+                preserveLinks: true
+            });
+            updateLengthCounter(editorOutputChars, finalHTML.length);
         }
 
         function getEditorExportHTML() {
@@ -663,8 +870,11 @@
                 preserveLinks: true
             });
             if (finalHTML === '<div style="font-size:17px;"></div>') {
+                updateLengthCounter(editorOutputChars, 0);
                 throw new Error('Digite ou cole uma orientação antes de continuar.');
             }
+            updateLengthCounter(editorOutputChars, finalHTML.length);
+            ensureWithinLimit(finalHTML);
             return finalHTML;
         }
 
@@ -674,7 +884,7 @@
                 const finalHTML = getEditorExportHTML();
                 await writeToClipboard(finalHTML);
                 showButtonFeedback('btn-copy-editor', '✅ Código HTML copiado!');
-                setStatus('editor-status', 'Código limpo e copiado para a área de transferência.', 'success');
+                setStatus('editor-status', `${getLengthMessage(finalHTML.length)} Código copiado.`, 'success');
             } catch (error) {
                 setStatus('editor-status', error.message, 'error');
             }
@@ -708,7 +918,7 @@
             link.click();
             document.body.removeChild(link);
             window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-            setStatus('editor-status', `Download de ${nomeArquivo} iniciado com o HTML limpo.`, 'success');
+            setStatus('editor-status', `${getLengthMessage(finalHTML.length)} Download de ${nomeArquivo} iniciado.`, 'success');
         }
     </script>
 </body>

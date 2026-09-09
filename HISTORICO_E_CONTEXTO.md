@@ -58,8 +58,8 @@ A interface é moderna, baseada em abas de navegação superiores:
   - Painel direito: `Código formatado` (`textarea` somente leitura).
   - Contadores de caracteres em tempo real em ambos os lados.
 - **Ações**:
-  - `✨ Formatar`: Varre o conteúdo, remove atributos de estilo inline redundantes, limpa tags `<a>`, `<em>`, `<br>`, converte `<strong>` em `<b>`, higieniza `<p>` vazios, minifica e envolve na `<div style="font-size:17px;">`.
-  - `🔄 Otimizar (Max 7500)`: *(Pendente de implementação de lógica)*.
+  - `✨ Formatar`: Varre o conteúdo, remove atributos de estilo inline redundantes, limpa links, converte `<strong>/<em>` em `<b>/<i>`, transforma quebras em parágrafos, higieniza blocos vazios, minifica e envolve na `<div style="font-size:17px;">`.
+  - `🔄 Otimizar (Max 7500)`: Reprocessa o resultado com compactação estrutural, informa o total economizado e bloqueia a cópia enquanto o HTML ultrapassar 7.500 caracteres.
   - `🗑️ Limpar`: Limpa ambos os lados.
   - `📋 Copiar código formatado`: Copia o código limpo diretamente para a área de transferência.
 
@@ -78,7 +78,7 @@ A interface é moderna, baseada em abas de navegação superiores:
   - `allowedContent: true` e `pasteFilter: null`: Garantem que colagens preservem 100% da formatação original (cores, alinhamentos, listas).
   - `entities: false`, `basicEntities: false`, `entities_latin: false`, `entities_greek: false`: Impedem conversão de acentos em código escapado.
 - **Ações**:
-  - `📋 Copiar código HTML do Editor`: Higieniza quebras físicas de linha, remove `&nbsp;`, decodifica entidades HTML, envolve na div de 17px e copia.
+  - `📋 Copiar código HTML do Editor`: Higieniza e compacta o HTML, remove estilos herdados/redundantes, converte cores para notação curta, remove `&nbsp;`, normaliza as tags obrigatórias, envolve na div de 17px e copia.
   - `💾 Salvar arquivo HTML`: Pega exatamente o mesmo código final limpo e dispara o download de um arquivo `.html` chamado `Dica_DD-MM-YYYY.html` com a data atual.
 
 ### Aba 3: 📁 Importação em Lote
@@ -99,14 +99,19 @@ A interface é moderna, baseada em abas de navegação superiores:
    - **Solução aplicada**: Voltou-se para o modo padrão de parágrafo, adicionou-se `allowedContent: true`, `pasteFilter: null` e o plugin `justify`.
 4. **Caracteres Acentuados Destruídos (`&aacute;`, etc.)**:
    - Resolvido desativando as tabelas de entidades do CKEditor e passando a string final por um decodificador DOM (`document.createElement('textarea')`).
+5. **Cópia informava sucesso sem alterar a área de transferência**:
+   - A causa era o uso exclusivo de `document.execCommand('copy')`, que pode ser bloqueado silenciosamente pelos navegadores atuais.
+   - A exportação passou a usar `navigator.clipboard.writeText()` com fallback verificado e mensagem real de erro.
+6. **HTML excedendo o limite de 7.500 caracteres**:
+   - Cores RGB são reduzidas para hexadecimal curto quando possível, estilos pretos/default e estilos herdados são removidos, spans repetidos são fundidos e entidades `&gt;` são gravadas como `>`.
+   - Sequências de `&lt;` usadas como marcadores são convertidas para chevrons Unicode seguros, evitando entidades longas sem criar tags inválidas.
+   - Os contadores exibem o tamanho exato do HTML exportado; copiar e salvar ficam bloqueados quando o limite é excedido.
 
 ---
 
 ## 5. Próximos Passos / Funcionalidades Pendentes
 
-1. **Lógica do botão "Otimizar (Max 7500)"**:
-   - Verificar tamanho do texto e aplicar otimizações/truncamento ou alerta caso ultrapasse o limite de caracteres do sistema LogCTe.
-2. **Implementação da Aba "Importação em Lote"**:
+1. **Implementação da Aba "Importação em Lote"**:
    - Desenvolvimento da funcionalidade para carregar, formatar e exportar múltiplas dicas/orientações de uma vez.
 
 ---
